@@ -1,131 +1,148 @@
-# Stock-Replenishment-System
-Lowe's India Hackathon Project
+Stock Replenishment System
 
-#                                
-In supply chain industry, the stock replenishment is an operation that consists in ordering more stocks in order to fulfill the customer demand.
-We have to provide a smart solution to it.
+Lowe’s India Hackathon Project
 
-## Solution:
+A Python-based prototype exploring how computer vision and time-series forecasting can support smarter inventory monitoring and stock replenishment decisions.
 
-We will automate the replenishment process when it will hit the reorder point (also called reorder trigger level) and order some amount of product which will be targeted to last for 2 months.My solution consider a lot of variables which may not be necessary be cost effective.
+1. Problem Statement
 
+Stock replenishment is an important part of supply-chain management. Retailers need to maintain sufficient inventory to meet customer demand while avoiding overstocking and unnecessary inventory costs.
 
-## My solution is broken into two parts.
+Traditional inventory management often relies on manual stock counting and historical sales analysis. These processes can be time-consuming and may not respond quickly to changes in demand.
 
- ### 1.Calculating Reorder Point:
+The objective of this project was to explore an intelligent stock replenishment approach using:
 
-We will use object detection algorithms to count the number of item present in the store.Which will inform to our system about current number of objects present in the store(we will not count manually). When we will hit certain level(minimum level) we will reorder.
-For better result we can use tensorflow's object detection API for object counting.
+* Computer Vision: Estimate the number of products available in inventory from images.
+* Time-Series Forecasting: Predict future product demand using historical sales data.
+* Reorder Decision Support: Combine inventory levels and demand estimates to help determine when and how much stock may need replenishment.
 
-### 2.How Much Reorder:
+2. Proposed Solution
 
-This part of solution depends on forecasting product sell depending on season,holiday,days following pay day and so on.Here we will consider a lot of variable which can affect total amount of items.
-## Algorithm used:
-### 1st part:
-### Object Detection Algorithm.
-### 2nd part:
+The solution is divided into two major components.
 
-We will use time series and LSTM for forecasting our product in demand for two months; For this we will use dataset already provided on internet.Which will have its sell history(we will explore it and analyse it).
-#### Note:
+A. Inventory Estimation Using Computer Vision
 
-all dataset used is present in the same directory as this notebook.
-Before diving into algorithm
-My algorithm contain all the explanation which i have provided in the form of commnet. All you have to do is navigate through me.
+The first component explores automated inventory estimation using image processing.
 
-### 1st part
+Instead of manually counting products, the system processes an image of the inventory and estimates the number of visible objects.
 
-### Processing sequence
-Segmentation process can be parted into 3 parts:
-1 — Pre-processing,
-2 — Processing, and
-3 — Post-segmentation.
+The implemented image-processing pipeline uses OpenCV techniques:
 
+1. Convert the input image into grayscale.
+2. Apply image enhancement and contrast adjustment.
+3. Perform threshold-based image segmentation.
+4. Apply morphological operations such as erosion and dilation.
+5. Identify connected components to estimate the number of objects.
 
-### 1 — Pre-processing:
-   First of all, we will convert our colored images to grayscale image, in order
-to have only one channel image. Even without converting, we can observe
-difference between these images characteristics. The first image         
-contains small objects, and some have the same pixels values with the  
-background. This aspect can cause the egdes detecting problem. 
-So to prevent this, we think about image contrast adjustment, so we have to choose
-among all contrast improving methods.
+The estimated object count can serve as an input to an inventory monitoring system.
 
+Note: The implemented prototype uses classical image-processing techniques. A deep-learning-based object detection model or live camera integration could be considered for a more advanced implementation.
 
-### 2  - Processing:
+B. Product Demand Forecasting Using LSTM
 
-we have different segmentation techniques that can be grouped into two parts: 
-edges based techniques and region based techniques.
-Otherwise, we can use threshold techniques to do a segmentation, in this case 
-we must follow other processing techniques in order to get satisfactory result.
+The second component focuses on forecasting product demand from historical sales data.
 
-### 3 — Post-segmentation.
+Historical sales patterns can help estimate future demand and support replenishment planning.
 
-  After the thresholding, we have many connected regions, this can not help us to count 
-objects in the image cause the counting of objects is due to number of connected regions, so 
-in addition, we have to apply some other techniques before count number of objects in the image.
-We will go to follow erosion and dilatation techniques which will help us to connected 
-nearest regions in order to have on region per object.
+The project uses a Long Short-Term Memory (LSTM) neural network, which is suitable for learning sequential patterns in time-series data.
 
+Implementation workflow:
 
-### Result
+1. Load historical sales data using Pandas.
+2. Process and analyse shop-level and product-level sales records.
+3. Aggregate daily sales into monthly demand values.
+4. Prepare sequential input data for model training.
+5. Train an LSTM model using historical sales sequences.
+6. Generate monthly demand predictions.
 
-object counting become very essential for stock replenishment process when you dont know actual counting of your product in the stock and you have to count it every time by number manually. There are different software methods which can track number of product but i have used deep learning method. Benefit of this method is that it can ensure security and live counting,so you dont have to always update in your computer's database when some objects have taken out from stock.
-Note
-See 1st part show a initial process,advanced process include live cam detection and then updating software.For testing this i dont have enough hardware requirement but idea remain same.
+The model uses historical sales information to learn demand patterns over time.
 
+3. System Architecture
 
+The prototype follows two independent processing pipelines that contribute to the overall replenishment decision.
 
-## 2nd part
+flowchart TD
+    A[Stock Replenishment System] --> B[Inventory Estimation]
+    A --> C[Demand Forecasting]
+    B --> D[Product Image]
+    D --> E[OpenCV Preprocessing]
+    E --> F[Image Segmentation]
+    F --> G[Morphological Operations]
+    G --> H[Connected Component Analysis]
+    H --> I[Estimated Inventory Count]
+    C --> J[Historical Sales Dataset]
+    J --> K[Data Processing with Pandas]
+    K --> L[Monthly Sales Aggregation]
+    L --> M[Sequence Preparation]
+    M --> N[LSTM Model]
+    N --> O[Predicted Product Demand]
+    I --> P[Replenishment Decision Support]
+    O --> P
 
-There are various time series algorithm which predict product sell like ARIMA,SARIMA,XGBOOST,LSTM,Prophet etc.But going thorugh a lot of articles i have found out deep learning predictions are really very accurate when we are dealing with multivariate time series. So in this part i will use LSTM.
-###  dataset information:
+Component Responsibilities
 
-### CSV Files Description:
-sales_train.csv-the training set. Daily historical data from January 2013 to October 2015.
+Component	Responsibility	Technology
+Image preprocessing	Prepare inventory images	OpenCV
+Image segmentation	Separate objects from the background	OpenCV
+Object counting	Estimate visible inventory quantity	Connected Components
+Sales processing	Clean and aggregate historical sales	Pandas, NumPy
+Demand forecasting	Learn sequential sales patterns	Keras, LSTM
+Model analysis	Evaluate and visualise data	Matplotlib, Seaborn
 
-test.csv-the test set.in this we will to forecast the sales for these products for November 2015.
+4. Dataset
 
-sample_submission.csv-a sample submission file in the correct format.
+The forecasting component uses historical retail sales data containing information about shops, products, categories and sales transactions.
 
-items.csv-supplemental information about the items/products.
+Dataset	Description
+sales_train.csv	Daily historical sales data from January 2013 to October 2015
+test.csv	Test records for November 2015
+items.csv	Product-level information
+item_categories.csv	Product category information
+shops.csv	Shop-level information
+sample_submission.csv	Expected prediction output format
 
-item_categories.csv-supplemental information about the items categories.
+Important fields include:
 
-shops.csv-supplemental information about the shops.
+* shop_id: Unique identifier of a shop.
+* item_id: Unique identifier of a product.
+* item_cnt_day: Number of products sold during a day.
+* item_price: Product price.
+* date: Transaction date.
+* date_block_num: Consecutive month identifier.
 
-Field names
+5. Technology Stack
 
-ID-an Id that represents a (Shop, Item) tuple within the test set
+* Programming Language: Python
+* Data Processing: Pandas, NumPy
+* Computer Vision: OpenCV
+* Machine Learning / Deep Learning: Keras, TensorFlow, LSTM
+* Data Visualisation: Matplotlib, Seaborn, Plotly
+* Development Environment: Jupyter Notebook
 
-shop_id-unique identifier of a shop
+6. Design Considerations
 
-item_id-unique identifier of a product
+The project explores two complementary sources of information:
 
-item_category_id-unique identifier of item category
+Inventory availability: Image processing provides an estimate of the current visible stock.
 
-item_cnt_day-number of products sold. You are predicting a monthly amount of this measure
+Expected demand: Time-series forecasting estimates future product demand using historical sales patterns.
 
-item_price-current price of an item
+Combining these outputs provides a foundation for a replenishment decision-support workflow. In a production implementation, this could be extended with configurable reorder thresholds, supplier lead times, safety-stock calculations and purchase-order integration.
 
-date- date in format dd/mm/yyyy
+7. Current Scope and Future Enhancements
 
-date_block_num- a consecutive month number, used for convenience. January 2013 is 0, February 2013 is 1,..., October 2015 is 33
+The current implementation is a proof of concept developed as part of the Lowe’s India Hackathon.
 
-item_name-name of item
+Potential enhancements include:
 
-shop_name-name of shop
+* Integrating a live camera feed for continuous inventory monitoring.
+* Replacing classical image segmentation with a trained object-detection model.
+* Incorporating seasonal and festival-related features into demand forecasting.
+* Evaluating additional forecasting approaches such as ARIMA, XGBoost and Prophet.
+* Introducing configurable reorder points and safety-stock calculations.
+* Integrating inventory databases and automated purchase-order workflows.
+* Deploying the solution as a scalable application with APIs and a dashboard.
 
-item_category_name-name of item category
+8. Project Objective
 
-
-
-## Inference
-
-1.Things which do not impact performance at every month[it will be there for every month]: first day of month,saturdays and sundays,last day,monday. So if we see this constant booster is not going have much empact at monthly level(because it will be there for every month but certainly it will have impact on daily level but we are not calculating on daily level we are calculating for 3 months so we can neglect its impact.).
-
-2.Things which impact performance at every month: season[winter,summer],Festival in a particular month,location of shop.
-
-## Result
-a)When there is sudden increase in a month it happen at every shop which indicate surely holdiay/Festival season for a retailer. which can be christmas,diwali,eid etc.
-b)When there is sudden decrease in a month it happen at every shop which indicate a situation not suited for sell.
-c)Every shop has different number of sold product depending on its location,friendeness with customer,easeness for customer and population beside that shop.
+The primary objective was to explore how computer vision and machine learning could reduce manual effort in inventory monitoring and improve demand-based stock replenishment decisions.
