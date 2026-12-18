@@ -1,148 +1,189 @@
-Stock Replenishment System
+# Stock Replenishment System
 
-Lowe’s India Hackathon Project
+> A Lowe's India Hackathon prototype that uses **computer vision** to count the stock on hand and an **LSTM network** to forecast demand, which together give the two inputs a reorder decision needs.
 
-A Python-based prototype exploring how computer vision and time-series forecasting can support smarter inventory monitoring and stock replenishment decisions.
+![Python](https://img.shields.io/badge/Python-3.7-blue)
+![OpenCV](https://img.shields.io/badge/OpenCV-image%20processing-green)
+![Keras](https://img.shields.io/badge/Keras-LSTM-red)
+![Status](https://img.shields.io/badge/status-proof%20of%20concept-lightgrey)
 
-1. Problem Statement
+---
 
-Stock replenishment is an important part of supply-chain management. Retailers need to maintain sufficient inventory to meet customer demand while avoiding overstocking and unnecessary inventory costs.
+## Table of contents
 
-Traditional inventory management often relies on manual stock counting and historical sales analysis. These processes can be time-consuming and may not respond quickly to changes in demand.
+- [The problem](#the-problem)
+- [How it works](#how-it-works)
+  - [Part 1: Counting stock from an image](#part-1-counting-stock-from-an-image)
+  - [Part 2: Forecasting demand with an LSTM](#part-2-forecasting-demand-with-an-lstm)
+- [Results](#results)
+- [Repository structure](#repository-structure)
+- [Datasets](#datasets)
+- [Getting started](#getting-started)
+- [Limitations and next steps](#limitations-and-next-steps)
+- [Authors](#authors)
 
-The objective of this project was to explore an intelligent stock replenishment approach using:
+---
 
-* Computer Vision: Estimate the number of products available in inventory from images.
-* Time-Series Forecasting: Predict future product demand using historical sales data.
-* Reorder Decision Support: Combine inventory levels and demand estimates to help determine when and how much stock may need replenishment.
+## The problem
 
-2. Proposed Solution
+Stock replenishment means ordering more stock so that a shop can meet customer demand. If a shop orders too little, it runs out of stock. If it orders too much, money sits on the shelves. Doing this by hand means counting stock and reading sales history, which is slow and reacts late when demand changes.
 
-The solution is divided into two major components.
+A replenishment system has to answer two questions:
 
-A. Inventory Estimation Using Computer Vision
+| Question | What this project uses |
+|---|---|
+| **When should we reorder?** We need to know how much stock is on hand and whether it has fallen below a reorder point. | Count products automatically from a photo instead of by hand. |
+| **How much should we reorder?** We need to know how much will sell before the next delivery. | Forecast each product's monthly sales from its sales history. |
 
-The first component explores automated inventory estimation using image processing.
+## How it works
 
-Instead of manually counting products, the system processes an image of the inventory and estimates the number of visible objects.
+```mermaid
+flowchart LR
+    subgraph P1[Part 1: Stock on hand]
+        A[Shelf / stock image] --> B[Grayscale + gamma correction]
+        B --> C[Adaptive threshold]
+        C --> D[Dilation + erosion + median blur]
+        D --> E[Connected components]
+        E --> F[Item count]
+    end
+    subgraph P2[Part 2: Expected demand]
+        G[Daily sales history] --> H[Monthly totals per shop and item]
+        H --> I[12-month sliding windows]
+        I --> J[Stacked LSTM]
+        J --> K[Next-month sales forecast]
+    end
+    F --> R{Reorder decision}
+    K --> R
+```
 
-The implemented image-processing pipeline uses OpenCV techniques:
+### Part 1: Counting stock from an image
 
-1. Convert the input image into grayscale.
-2. Apply image enhancement and contrast adjustment.
-3. Perform threshold-based image segmentation.
-4. Apply morphological operations such as erosion and dilation.
-5. Identify connected components to estimate the number of objects.
+This part uses classical image processing in OpenCV, with no trained model. These are the steps for each image:
 
-The estimated object count can serve as an input to an inventory monitoring system.
+1. **Pre-processing.** The image is converted to grayscale and its contrast is adjusted with gamma correction (γ = 1.2), so that small objects stand out from a background of similar brightness.
+2. **Segmentation.** A local adaptive Gaussian threshold (block size 255, C = 19) separates objects from the background, and the result is inverted.
+3. **Post-processing.** Dilation followed by erosion (a 15×15 kernel, which is a morphological closing) joins fragments that belong to the same object. A 7×7 median blur removes the remaining noise.
+4. **Counting.** `cv2.connectedComponents` labels each separate region. The number of objects is the number of labels minus one, since one label is the background.
 
-Note: The implemented prototype uses classical image-processing techniques. A deep-learning-based object detection model or live camera integration could be considered for a more advanced implementation.
+On the sample image (`obj.jpg`) the pipeline counts **9 objects**.
 
-B. Product Demand Forecasting Using LSTM
+There is a longer write-up of the reasoning in [`Full Explanation/object counting.txt`](Full%20Explanation/object%20counting.txt).
 
-The second component focuses on forecasting product demand from historical sales data.
+### Part 2: Forecasting demand with an LSTM
 
-Historical sales patterns can help estimate future demand and support replenishment planning.
+1. **Load and join** the sales, items, shops and categories tables with Pandas.
+2. **Explore** monthly sales per shop and daily sales per item. Peaks that appear in every shop at the same time point to holidays and festivals. Differences between shops reflect their location and customers.
+3. **Filter** the data to the shops and items that appear in the test set.
+4. **Aggregate** daily sales into monthly totals for each `(shop_id, item_id)` pair. Months with totals outside the range 0 to 20 are dropped as outliers.
+5. **Build sequences.** Months 20 to 33 are pivoted into a series for each shop and item. Each training sample is 12 consecutive months, and its label is the month that follows. This gives 222,586 samples, split 90/10 into training and validation sets.
+6. **Train** a small stacked LSTM:
 
-The project uses a Long Short-Term Memory (LSTM) neural network, which is suitable for learning sequential patterns in time-series data.
+   | Layer | Output | Parameters |
+   |---|---|---|
+   | LSTM(10), returns sequences | 12 × 10 | 480 |
+   | LSTM(6, relu), returns sequences | 12 × 6 | 408 |
+   | LSTM(1, relu) | 1 | 32 |
+   | Dense(10, relu) | 10 | 20 |
+   | Dense(10, relu) | 10 | 110 |
+   | Dense(1) | 1 | 11 |
+   | **Total** | | **1,061** |
 
-Implementation workflow:
+   The model uses MSE loss with the Adam optimizer (learning rate 1e-4), and was trained for 15 epochs with a batch size of 64.
 
-1. Load historical sales data using Pandas.
-2. Process and analyse shop-level and product-level sales records.
-3. Aggregate daily sales into monthly demand values.
-4. Prepare sequential input data for model training.
-5. Train an LSTM model using historical sales sequences.
-6. Generate monthly demand predictions.
+7. **Predict** November 2015 sales for all 214,200 shop and item pairs, using the last 12 months of history for each. The predictions are clipped to the range 0 to 20 and written to `lstm_submission.csv`.
 
-The model uses historical sales information to learn demand patterns over time.
+## Results
 
-3. System Architecture
+| Metric | Value |
+|---|---|
+| Training MSE (epoch 15) | 1.167 |
+| Validation MSE (epoch 15) | 1.145 (best 1.141, at epoch 14) |
+| Validation RMSE | ≈ 1.07 items per month |
+| Objects counted in `obj.jpg` | 9 |
 
-The prototype follows two independent processing pipelines that contribute to the overall replenishment decision.
+`lstm_submission.csv` contains the forecast number of units each shop will sell of each item in November 2015. You can compare this with the stock count from Part 1 to decide how much to reorder.
 
-flowchart TD
-    A[Stock Replenishment System] --> B[Inventory Estimation]
-    A --> C[Demand Forecasting]
-    B --> D[Product Image]
-    D --> E[OpenCV Preprocessing]
-    E --> F[Image Segmentation]
-    F --> G[Morphological Operations]
-    G --> H[Connected Component Analysis]
-    H --> I[Estimated Inventory Count]
-    C --> J[Historical Sales Dataset]
-    J --> K[Data Processing with Pandas]
-    K --> L[Monthly Sales Aggregation]
-    L --> M[Sequence Preparation]
-    M --> N[LSTM Model]
-    N --> O[Predicted Product Demand]
-    I --> P[Replenishment Decision Support]
-    O --> P
+## Repository structure
 
-Component Responsibilities
+```
+Stock-Replenishment-System/
+├── Source Code/
+│   └── smartStore.ipynb          # Main notebook: object counting + EDA + LSTM forecast
+├── Full Explanation/
+│   └── object counting.txt       # Write-up of the segmentation approach
+├── data used in algorithm/
+│   ├── obj.jpg                   # Sample image for object counting
+│   ├── sales_train.csv           # Daily sales, Jan 2013 – Oct 2015 (~95 MB)
+│   ├── items.csv                 # Item names and categories
+│   ├── item_categories.csv       # Category names
+│   ├── shops.csv                 # Shop names
+│   ├── test.csv                  # Shop and item pairs to forecast for Nov 2015
+│   ├── sample_submission.csv     # Example output format
+│   ├── train.csv                 # Second dataset (10 stores × 50 items, 2013–2017), used for daily trend plots
+│   └── lstm_submission.csv       # Model output: forecast monthly sales per (shop, item)
+└── README.md
+```
 
-Component	Responsibility	Technology
-Image preprocessing	Prepare inventory images	OpenCV
-Image segmentation	Separate objects from the background	OpenCV
-Object counting	Estimate visible inventory quantity	Connected Components
-Sales processing	Clean and aggregate historical sales	Pandas, NumPy
-Demand forecasting	Learn sequential sales patterns	Keras, LSTM
-Model analysis	Evaluate and visualise data	Matplotlib, Seaborn
+## Datasets
 
-4. Dataset
+**Main forecasting dataset** (`sales_train.csv` and related files): about 2.9 million daily sales records across **60 shops** and **21,807 items**, from January 2013 to October 2015. The shop and item names are in Russian because the data comes from a Russian retailer. These are its most important fields:
 
-The forecasting component uses historical retail sales data containing information about shops, products, categories and sales transactions.
+| Field | Meaning |
+|---|---|
+| `date` | Date of the sale (dd.mm.yyyy) |
+| `date_block_num` | Month number: January 2013 is 0, and October 2015 is 33 |
+| `shop_id` | Shop identifier |
+| `item_id` | Item identifier |
+| `item_price` | Price of the item |
+| `item_cnt_day` | Units sold that day. Returns are negative. |
 
-Dataset	Description
-sales_train.csv	Daily historical sales data from January 2013 to October 2015
-test.csv	Test records for November 2015
-items.csv	Product-level information
-item_categories.csv	Product category information
-shops.csv	Shop-level information
-sample_submission.csv	Expected prediction output format
+**Secondary dataset** (`train.csv`): daily sales for 10 stores and 50 items from 2013 to 2017. It is used only to plot daily trends for each item and find holiday spikes.
 
-Important fields include:
+## Getting started
 
-* shop_id: Unique identifier of a shop.
-* item_id: Unique identifier of a product.
-* item_cnt_day: Number of products sold during a day.
-* item_price: Product price.
-* date: Transaction date.
-* date_block_num: Consecutive month identifier.
+### Requirements
 
-5. Technology Stack
+- Python 3.7. The notebook was written with standalone Keras on TensorFlow 1.x/2.0.
+- The packages below:
 
-* Programming Language: Python
-* Data Processing: Pandas, NumPy
-* Computer Vision: OpenCV
-* Machine Learning / Deep Learning: Keras, TensorFlow, LSTM
-* Data Visualisation: Matplotlib, Seaborn, Plotly
-* Development Environment: Jupyter Notebook
+```bash
+pip install numpy pandas matplotlib seaborn scikit-learn opencv-contrib-python \
+            "tensorflow<2.4" keras plotly cufflinks python-dateutil
+```
 
-6. Design Considerations
+### Run
 
-The project explores two complementary sources of information:
+```bash
+git clone https://github.com/monk78/Stock-Replenishment-System.git
+cd Stock-Replenishment-System
 
-Inventory availability: Image processing provides an estimate of the current visible stock.
+# The notebook reads its files from its own folder (./obj.jpg, ./sales_train.csv, ...)
+cp "data used in algorithm/"* "Source Code/"
 
-Expected demand: Time-series forecasting estimates future product demand using historical sales patterns.
+jupyter notebook "Source Code/smartStore.ipynb"
+```
 
-Combining these outputs provides a foundation for a replenishment decision-support workflow. In a production implementation, this could be extended with configurable reorder thresholds, supplier lead times, safety-stock calculations and purchase-order integration.
+Run the cells from top to bottom. Part 1 runs in seconds. Training the LSTM takes about 8 minutes on a CPU (around 30 seconds per epoch).
 
-7. Current Scope and Future Enhancements
+> **Note on newer library versions:** the imports `keras.utils.vis_utils` and `optimizers.Adam(lr)` come from older Keras. If you use TensorFlow 2.x with `tf.keras`, change them to `from tensorflow import keras` and `keras.optimizers.Adam(learning_rate=1e-4)`.
 
-The current implementation is a proof of concept developed as part of the Lowe’s India Hackathon.
+## Limitations and next steps
 
-Potential enhancements include:
+This is a hackathon proof of concept, so some parts are deliberately simple:
 
-* Integrating a live camera feed for continuous inventory monitoring.
-* Replacing classical image segmentation with a trained object-detection model.
-* Incorporating seasonal and festival-related features into demand forecasting.
-* Evaluating additional forecasting approaches such as ARIMA, XGBoost and Prophet.
-* Introducing configurable reorder points and safety-stock calculations.
-* Integrating inventory databases and automated purchase-order workflows.
-* Deploying the solution as a scalable application with APIs and a dashboard.
+- **No reorder logic yet.** The stock count and the demand forecast are produced separately. They are not yet combined into a reorder point, safety stock or order quantity.
+- **Classical vision only.** Threshold-based counting works on clean, well-separated objects. Overlapping products or cluttered shelves need a trained object detector, such as the TensorFlow Object Detection API or YOLO.
+- **One feature only.** The LSTM sees past monthly sales and nothing else. Price, category, shop and holiday or festival calendars are not used yet.
+- **Outliers removed.** Months with more than 20 units are dropped before training, so the model under-forecasts fast-selling items.
+- **Next steps:**
+  - Add a live camera feed for continuous counting.
+  - Combine both outputs into a reorder-point formula that accounts for supplier lead time.
+  - Compare the LSTM with ARIMA, Prophet and XGBoost.
+  - Expose the system through an API and a dashboard.
 
-8. Project Objective
+## Authors
 
-The primary objective was to explore how computer vision and machine learning could reduce manual effort in inventory monitoring and improve demand-based stock replenishment decisions.
+- **Varun Pandey**, NIT Srinagar
+- **Abhay Singh Rajput**, NIT Srinagar
+
+Built for the **Lowe's India Hackathon**.
