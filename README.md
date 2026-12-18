@@ -157,11 +157,10 @@ pip install numpy pandas matplotlib seaborn scikit-learn opencv-contrib-python \
 git clone https://github.com/monk78/Stock-Replenishment-System.git
 cd Stock-Replenishment-System
 
-# The notebook reads its files from its own folder (./obj.jpg, ./sales_train.csv, ...)
-cp "data used in algorithm/"* "Source Code/"
-
 jupyter notebook "Source Code/smartStore.ipynb"
 ```
+
+The notebook reads its data from `../data used in algorithm/`, so open it from the `Source Code` folder as shown above. The forecast is written back to the same data folder as `lstm_submission.csv`.
 
 Run the cells from top to bottom. Part 1 runs in seconds. Training the LSTM takes about 8 minutes on a CPU (around 30 seconds per epoch).
 
